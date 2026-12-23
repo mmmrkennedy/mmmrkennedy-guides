@@ -50,12 +50,14 @@ function BL(arr: Color[], colour: Color): number {
     return index + 1;
 }
 
-// From update_special_round_counter().
-function specialRoundsFromRound(roundNum: number): number {
-    if (roundNum > 19) return 4;
-    if (roundNum > 14) return 3;
-    if (roundNum > 9) return 2;
-    if (roundNum > 4) return 1;
+// S is level.specialwavescompleted. Every round before power runs
+// update_special_round_counter(); after power only Ninja waves add 1, and
+// those are rare before round 20, so S is taken from the power round alone.
+function specialRoundsFromPowerRound(powerRound: number): number {
+    if (powerRound > 19) return 4;
+    if (powerRound > 14) return 3;
+    if (powerRound > 9) return 2;
+    if (powerRound > 4) return 1;
     return 0;
 }
 
@@ -79,10 +81,10 @@ function processArr(buttonArr: Color[]): { counts: ColorCounts; X: number } {
     return { counts, X };
 }
 
-function venomBoxCalc(buttonArr: Color[], roundNum: number): string {
+function venomBoxCalc(buttonArr: Color[], roundNum: number, powerRound: number): string {
     const { counts, X } = processArr(buttonArr);
     const last = buttonArr[X - 1];
-    const S = specialRoundsFromRound(roundNum);
+    const S = specialRoundsFromPowerRound(powerRound);
 
     if (X === 3) {
         if (counts.black === 0) return "Button #3";
@@ -114,12 +116,14 @@ export default function BeastVenomXBoxSolver({ title }: { title?: string }) {
     const [selectedColors, setSelectedColors] = useState<Color[]>(["red", "red", "red"]);
     // 0 = empty. Not defaulted to 1: a plausible default would silently give wrong answers.
     const [roundNum, setRoundNum] = useState<number>(0);
+    const [powerRound, setPowerRound] = useState<number>(0);
     const calcKeyRef = useRef(0);
 
     useSolverReport("BeastVenomXBoxSolver", () => ({
         "Number of buttons": buttonCount,
         "Button colours (top to bottom)": selectedColors,
         Round: roundNum >= 1 ? roundNum : null,
+        "Power turned on round": powerRound >= 1 ? powerRound : null,
     }));
 
     const handleButtonCountChange = (newCount: ButtonCount) => {
@@ -136,17 +140,18 @@ export default function BeastVenomXBoxSolver({ title }: { title?: string }) {
         calcKeyRef.current++;
     };
 
-    const handleRoundChange = (e: Event) => {
+    const readRound = (e: Event) => {
         const raw = parseInt((e.currentTarget as HTMLInputElement).value, 10);
-        setRoundNum(Number.isNaN(raw) || raw < 1 ? 0 : raw);
         calcKeyRef.current++;
+        return Number.isNaN(raw) || raw < 1 ? 0 : raw;
     };
 
-    // The X=3 box is the only one that never reads the round, so it stays
-    // solvable while the field is blank.
-    const hasRound = roundNum >= 1 || buttonCount === 3;
-    const result = selectedColors.length === buttonCount && hasRound
-        ? venomBoxCalc(selectedColors, roundNum)
+    // X=3 reads neither round and X=5 is the only box that reads the current
+    // one, so each stays solvable with the fields it doesn't use left blank.
+    const hasRounds =
+        buttonCount === 3 || (powerRound >= 1 && (buttonCount !== 5 || roundNum >= 1));
+    const result = selectedColors.length === buttonCount && hasRounds
+        ? venomBoxCalc(selectedColors, roundNum, powerRound)
         : "";
     const solutionButtonIndex = result ? (parseInt(result.match(/#(\d+)/)?.[1] ?? "0") - 1) : -1;
     const resultColor = solutionButtonIndex >= 0 ? COLOR_HEX[selectedColors[solutionButtonIndex]] : undefined;
@@ -155,10 +160,7 @@ export default function BeastVenomXBoxSolver({ title }: { title?: string }) {
         <div className="solver-container">
             {title && <h2 className="solver-title">{title}</h2>}
             <p className="solver-instructions">
-                Select the number of buttons and your current round, then tap the color matching each button in-game (top to bottom). Every box except the 3-button one changes with the round, so it has to be right.
-            </p>
-            <p className="note">
-                The game tracks one of its own variables incorrectly (found after looking at the code), so the solver can occasionally tell you the wrong button. That&apos;s just a bug in the game, and not something I can build around. Sorry.
+                Select the number of buttons and enter both rounds, then tap the color matching each button in-game (top to bottom).
             </p>
 
             <div className="solver-controls is-centered" role="group" aria-label="Number of buttons">
@@ -183,8 +185,22 @@ export default function BeastVenomXBoxSolver({ title }: { title?: string }) {
                     inputMode="numeric"
                     id="venom-x-box-round"
                     value={roundNum || ""}
-                    onInput={handleRoundChange}
+                    onInput={(e) => setRoundNum(readRound(e))}
                     placeholder="e.g. 12"
+                    autocomplete="off"
+                />
+            </div>
+
+            <div className="solver-form-row">
+                <label htmlFor="venom-x-box-power">Round Power Was Turned On:</label>
+                <input
+                    type="text"
+                    pattern="[0-9]*"
+                    inputMode="numeric"
+                    id="venom-x-box-power"
+                    value={powerRound || ""}
+                    onInput={(e) => setPowerRound(readRound(e))}
+                    placeholder="e.g. 3"
                     autocomplete="off"
                 />
             </div>
@@ -216,7 +232,7 @@ export default function BeastVenomXBoxSolver({ title }: { title?: string }) {
 
             <div className="solver-output is-recalc" key={calcKeyRef.current} aria-live="polite">
                 <p style={resultColor ? { color: resultColor } : undefined}>
-                    {result ? `Press ${result}` : "Enter your current round to solve the box"}
+                    {result ? `Press ${result}` : "Enter both rounds to solve the box"}
                 </p>
             </div>
         </div>

@@ -29,8 +29,8 @@ function toFlat(word: string): Sym[] {
     return [...word].flatMap((letter) => [...MORSE[letter]] as Sym[]);
 }
 
-/* The terminal sends "KILLOVER" + the number word, Vigenere-keyed on the first
-   terminal's word, so only ten messages are possible. */
+/* The terminal sends "KILLOVER" + one of two messages, Vigenere-keyed on the
+   first terminal's word. */
 function vigenere(plain: string, key: KeyName): string {
     return [...plain]
         .map((ch, i) => ALPHABET[(ALPHABET.indexOf(ch) + ALPHABET.indexOf(key[i % key.length])) % 26])
@@ -49,23 +49,44 @@ const NUMBER_LABEL: Record<NumberWord, string> = {
     THIRTY: "Thirty",
 };
 
+type Upgrade = "VENOMY" | "VENOMZ";
+
+const UPGRADE_LABEL: Record<Upgrade, string> = { VENOMY: "Venom-Y", VENOMZ: "Venom-Z" };
+
+/* morsecodemessagesarray in cp_final_venomx_quest.gsc. Each use of the terminal
+   picks one at random, whichever upgrade you are on. */
+const MESSAGES: [Upgrade, (n: NumberWord) => string][] = [
+    ["VENOMY", (n) => n + "CRYPTIDS"],
+    ["VENOMZ", (n) => n + "SPECIALZOMBIESAND" + n + "HIDDENFIGURES"],
+];
+
+interface Message {
+    number: NumberWord;
+    upgrade: Upgrade;
+    flat: Sym[];
+}
+
 interface KeyPlan {
     openingGroups: Group[];
     openingFlat: Sym[];
     tailGroups: Record<NumberWord, Group[]>;
-    tails: Record<NumberWord, Sym[]>;
+    messages: Message[];
 }
 
 function buildPlan(key: KeyName): KeyPlan {
     const opening = vigenere(PREAMBLE, key);
     const tailGroups = {} as Record<NumberWord, Group[]>;
-    const tails = {} as Record<NumberWord, Sym[]>;
     for (const n of NUMBERS) {
-        const cipher = vigenere(PREAMBLE + n, key).slice(PREAMBLE.length);
-        tailGroups[n] = toGroups(cipher);
-        tails[n] = tailGroups[n].flatMap((g) => g.symbols);
+        tailGroups[n] = toGroups(vigenere(PREAMBLE + n, key).slice(PREAMBLE.length));
     }
-    return { openingGroups: toGroups(opening), openingFlat: toFlat(opening), tailGroups, tails };
+    const messages = NUMBERS.flatMap((number) =>
+        MESSAGES.map(([upgrade, body]) => ({
+            number,
+            upgrade,
+            flat: toFlat(vigenere(PREAMBLE + body(number), key)),
+        })),
+    );
+    return { openingGroups: toGroups(opening), openingFlat: toFlat(opening), tailGroups, messages };
 }
 
 const PLANS: Record<KeyName, KeyPlan> = { ARCHER: buildPlan("ARCHER"), CROSS: buildPlan("CROSS") };
@@ -79,10 +100,6 @@ const PANEL_WORDS: Record<NumberWord, string> = {
     THIRTY: "THIRTY",
 };
 
-/* For the unresolved twenty/twenty-five split: enter twenty, then add five
-   only if no completion sound played. */
-const SPLIT_WORDS = ["TWENTY", "FIVE"];
-
 /* Stable identity for hook deps before a key is picked. */
 const NO_SYMS: Sym[] = [];
 
@@ -92,6 +109,10 @@ const LENGTH_WORD: Record<Sym, string> = { ".": "short beep", "-": "long beep" }
 
 function isPrefix(candidate: Sym[], taps: Sym[]): boolean {
     return taps.length <= candidate.length && taps.every((s, i) => s === candidate[i]);
+}
+
+function fitsKey(key: KeyName, taps: Sym[]): boolean {
+    return PLANS[key].messages.some((m) => isPrefix(m.flat, taps));
 }
 
 interface StripProps {
@@ -170,9 +191,7 @@ export default function BeastVenomYMorseSolver({ title, keySelectId }: Props) {
     const [keyFromSelect, setKeyFromSelect] = useState(false);
     const [taps, setTaps] = useState<Sym[]>([]);
     const [chosenNumber, setChosenNumber] = useState<NumberWord | null>(null);
-    const [numberUncertain, setNumberUncertain] = useState(false);
     const [peekNumber, setPeekNumber] = useState<NumberWord | null>(null);
-    const [stage, setStage] = useState(0);
     const [inputIndex, setInputIndex] = useState(0);
 
     /* Step and position are reported because the same beeps mean different
@@ -184,9 +203,7 @@ export default function BeastVenomYMorseSolver({ title, keySelectId }: Props) {
         "First beep": keyTap,
         "Beeps entered": taps.join(""),
         "Number locked in": chosenNumber,
-        "Number was ambiguous": numberUncertain,
-        "Input stage": stage,
-        "Position within stage": inputIndex,
+        "Position within entry": inputIndex,
     }));
 
     useEffect(() => {
@@ -202,7 +219,6 @@ export default function BeastVenomYMorseSolver({ title, keySelectId }: Props) {
             setKeyTap(null);
             setTaps([]);
             setChosenNumber(null);
-            setStage(0);
             setInputIndex(0);
             setPhase("listen");
         };
@@ -223,49 +239,35 @@ export default function BeastVenomYMorseSolver({ title, keySelectId }: Props) {
     const numberTaps = taps.slice(openingFlat.length);
     const inOpening = taps.length < openingFlat.length;
 
-    const aliveNumbers = useMemo(() => {
+    /* The Venom-Z key terminal sometimes plays an intel message instead of the
+       key, so the first beep can name the wrong key. The openings split at beep 2. */
+    useEffect(() => {
+        if (phase !== "listen" || !activeKey) return;
+        const other: KeyName = activeKey === "ARCHER" ? "CROSS" : "ARCHER";
+        if (!fitsKey(activeKey, taps) && fitsKey(other, taps)) setActiveKey(other);
+    }, [phase, activeKey, taps]);
+
+    const alive = useMemo(() => {
         if (!plan || openingBad >= 0) return [];
-        return NUMBERS.filter((n) => isPrefix(plan.tails[n], numberTaps));
-    }, [plan, openingBad, numberTaps]);
+        return plan.messages.filter((m) => isPrefix(m.flat, taps));
+    }, [plan, openingBad, taps]);
+    const aliveNumbers = NUMBERS.filter((n) => alive.some((m) => m.number === n));
 
-    /* Twenty is a strict prefix of twenty-five, so only a loop back into the
-       opening right after twenty's tail can settle it. */
-    const loopedTwenty = useMemo(() => {
-        if (!plan || aliveNumbers.length > 0 || openingBad >= 0) return false;
-        const twenty = plan.tails.TWENTY;
-        if (!isPrefix(twenty, numberTaps.slice(0, twenty.length))) return false;
-        const rest = numberTaps.slice(twenty.length);
-        return rest.length > 0 && isPrefix(openingFlat, rest);
-    }, [plan, aliveNumbers, openingBad, numberTaps, openingFlat]);
+    /* Settles a few beeps after the number, once the message type is clear. */
+    const resolved =
+        alive.length > 0 &&
+        alive.every((m) => m.number === alive[0].number && m.upgrade === alive[0].upgrade)
+            ? alive[0]
+            : null;
+    const noMatch = !inOpening && openingBad < 0 && alive.length === 0;
 
-    const resolved: NumberWord | null = loopedTwenty
-        ? "TWENTY"
-        : aliveNumbers.length === 1
-          ? aliveNumbers[0]
-          : null;
-    const isSplit =
-        aliveNumbers.length === 2 &&
-        aliveNumbers.includes("TWENTY") &&
-        aliveNumbers.includes("TWENTYFIVE");
-    const noMatch = !inOpening && openingBad < 0 && aliveNumbers.length === 0 && !loopedTwenty;
-
-    const words = !chosenNumber
-        ? []
-        : numberUncertain
-          ? SPLIT_WORDS
-          : [PANEL_WORDS[chosenNumber]];
-    const stageWord = words[stage] ?? "";
+    const stageWord = chosenNumber ? PANEL_WORDS[chosenNumber] : "";
     const stageGroups = stageWord ? toGroups(stageWord) : [];
     const stageFlat = stageWord ? toFlat(stageWord) : [];
     const stageDone = stageWord !== "" && inputIndex >= stageFlat.length;
-    const hasSecondStage = words.length > 1;
 
-    /* `uncertain`: TWENTYFIVE is a guess from the split, so step 3 stops after
-       twenty to check for the completion sound. */
-    const goToInput = (n: NumberWord, uncertain = false) => {
+    const goToInput = (n: NumberWord) => {
         setChosenNumber(n);
-        setNumberUncertain(uncertain);
-        setStage(0);
         setInputIndex(0);
         setPhase("input");
     };
@@ -301,8 +303,6 @@ export default function BeastVenomYMorseSolver({ title, keySelectId }: Props) {
         if (!keySelectId) setActiveKey(null);
         setTaps([]);
         setChosenNumber(null);
-        setNumberUncertain(false);
-        setStage(0);
         setInputIndex(0);
     };
 
@@ -393,7 +393,7 @@ export default function BeastVenomYMorseSolver({ title, keySelectId }: Props) {
                 </div>
             )}
 
-            {!inOpening && openingBad < 0 && !resolved && !isSplit && aliveNumbers.length > 0 && plan && (
+            {!inOpening && openingBad < 0 && !resolved && aliveNumbers.length > 0 && plan && (
                 <div className="morse-candidates">
                     <div className="morse-candidate-row">
                         <strong>Still possible:</strong>
@@ -444,34 +444,17 @@ export default function BeastVenomYMorseSolver({ title, keySelectId }: Props) {
 
             {noMatch && <p className="solver-error">No match. You missed a beep. Undo, or reset.</p>}
 
-            {isSplit && (
-                <>
-                    <div className="morse-banner morse-banner--split">Twenty or Twenty-Five</div>
-                    <p className="solver-instructions">
-                        "Twenty" and "Twenty-Five" are identical from now on. Continue tapping the code to find out which is correct for sure, or go to the next step; it will also help you find your number.
-                    </p>
-                    <div className="solver-controls">
-                        <button
-                            className="btn btn--solver is-active"
-                            onClick={() => goToInput("TWENTYFIVE", true)}
-                        >
-                            Next
-                        </button>
-                    </div>
-                </>
-            )}
-
             {resolved && (
                 <>
                     <div className="morse-banner morse-banner--answer">
-                        Your number: {NUMBER_LABEL[resolved]}
+                        {UPGRADE_LABEL[resolved.upgrade]} number: {NUMBER_LABEL[resolved.number]}
                     </div>
+                    <p className="solver-instructions">
+                        Need the other upgrade&rsquo;s number? Use the terminal again.
+                    </p>
                     <div className="solver-controls">
-                        <button className="btn btn--solver is-active" onClick={() => goToInput(resolved)}>Next</button>
+                        <button className="btn btn--solver is-active" onClick={() => goToInput(resolved.number)}>Next</button>
                     </div>
-                    {loopedTwenty && (
-                        <p className="solver-instructions">The message looped, so it&rsquo;s twenty.</p>
-                    )}
                 </>
             )}
 
@@ -507,18 +490,11 @@ export default function BeastVenomYMorseSolver({ title, keySelectId }: Props) {
         return (
             <>
                 <p className="morse-step">
-                    Step 3 of 3 - Panel above Bombstoppers -{" "}
-                    {numberUncertain ? "Twenty or Twenty-Five" : NUMBER_LABEL[chosenNumber]}
+                    Step 3 of 3 - Panel above Bombstoppers - {NUMBER_LABEL[chosenNumber]}
                 </p>
                 <p className="solver-instructions">
                     Tap the button each time you press a button in-game to help you keep track of your input.
                 </p>
-
-                {hasSecondStage && (
-                    <p className="morse-section-label">
-                        Entry {stage + 1} of 2: {stage === 0 ? "twenty" : "five"}
-                    </p>
-                )}
 
                 {!stageDone ? (
                     <button type="button" className="morse-current" onClick={() => tap(currentSym)}>
@@ -527,28 +503,10 @@ export default function BeastVenomYMorseSolver({ title, keySelectId }: Props) {
                         <span className="morse-current__sub">{LENGTH_WORD[currentSym]}</span>
                     </button>
                 ) : (
-                    <div className="morse-banner morse-banner--answer">
-                        {stageWord === "TWENTY" && hasSecondStage
-                            ? "Twenty Entered"
-                            : "Done"}
-                    </div>
+                    <div className="morse-banner morse-banner--answer">Done</div>
                 )}
 
                 <SymbolStrip groups={stageGroups} progress={inputIndex} badIndex={-1} showLetters={true} />
-
-                {stageDone && stage === 0 && hasSecondStage && (
-                    <div className="solver-controls">
-                        <button
-                            className="btn btn--solver is-active"
-                            onClick={() => {
-                                setStage(1);
-                                setInputIndex(0);
-                            }}
-                        >
-                            No Completion Sound?
-                        </button>
-                    </div>
-                )}
 
                 <div className="solver-controls">
                     <button className="btn btn--solver" onClick={undo} disabled={inputIndex === 0}>
