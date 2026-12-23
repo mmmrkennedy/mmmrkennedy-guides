@@ -14,7 +14,7 @@ function classifyLinks(content, outputPath) {
             const hrefMatch = /href=["']([^"']*)["']/i.exec(attrs);
             if (!hrefMatch) return match;
             const href = hrefMatch[1];
-            let overrideHref = null;
+            let dropHref = false;
 
             const classMatch = /class=["']([^"']*)["']/i.exec(attrs);
             const existing = new Set(classMatch ? classMatch[1].split(/\s+/).filter(Boolean) : []);
@@ -49,10 +49,11 @@ function classifyLinks(content, outputPath) {
             }
 
             if (!href.startsWith("#") && !href.startsWith("http")) {
-                // A trailing slash means a half-written link (`pictures/foo/`).
+                // A trailing slash means a half-written link (`pictures/foo/`). It loses its
+                // href, since "#" would scroll to the top of the page.
                 if (href.endsWith("/") && href !== "/") {
                     existing.add("incomplete-path");
-                    overrideHref = "#";
+                    dropHref = true;
                     console.warn(`Incomplete path in ${outputPath}: ${href}`);
                 } else {
                     const pathWithoutQuery = href.split("?")[0];
@@ -78,7 +79,7 @@ function classifyLinks(content, outputPath) {
 
             if (
                 existing.size === sizeBefore &&
-                overrideHref === null &&
+                !dropHref &&
                 dataMediaType === null &&
                 !needsTarget &&
                 computedRel === null
@@ -89,8 +90,8 @@ function classifyLinks(content, outputPath) {
             let newAttrs = classMatch
                 ? attrs.replace(/class=["'][^"']*["']/i, `class="${classStr}"`)
                 : ` class="${classStr}"${attrs}`;
-            if (overrideHref !== null) {
-                newAttrs = newAttrs.replace(/href=["'][^"']*["']/i, `href="${overrideHref}"`);
+            if (dropHref) {
+                newAttrs = newAttrs.replace(/\s*href=["'][^"']*["']/i, "");
             }
             if (dataMediaType !== null && !/data-media-type=/i.test(newAttrs)) {
                 newAttrs += ` data-media-type="${dataMediaType}"`;
