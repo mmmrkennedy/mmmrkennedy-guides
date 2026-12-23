@@ -20,12 +20,10 @@ dist/
 # Images (except the site-level ones)
 *.png
 !/src/og_image.png
-!/src/tips_symbol.png
 !/src/apple-touch-icon.png
 
 # Project-specific
 __pycache__/
-venv/
 nul
 /PSD ZM_Guides/
 /dumped_game_scripts/

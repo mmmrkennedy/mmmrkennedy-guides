@@ -27,8 +27,6 @@ const OWNED = [
     /^\/css\/stats\.[0-9a-f]+\.css$/,
 ];
 
-const SKIP_PAGES = [/^react-solvers[/\\]/];
-
 /**
  * Scripts a page switches off, so their classes are purged there. Gates name a
  * script, not a class prefix: a class survives if any enabled script can add it
@@ -52,10 +50,6 @@ function findFiles(dir, ext) {
     return out;
 }
 
-// Runtime-built classes the patterns can't see (ads.ts: `ads-${mode}`). Add here
-// rather than widening the patterns.
-const SAFELIST = ["ads-full", "ads-hidden", "ads-minimal"];
-
 /**
  * Only class-bearing sites are scanned: scanning every string literal kept 71% of
  * the CSS, since minified code is full of words like "active" that are also classes.
@@ -67,7 +61,7 @@ async function harvestJsTokens() {
     const { default: ts } = await import("typescript");
     const { minify } = await import("terser");
 
-    const byFile = new Map([["(safelist)", new Set(SAFELIST)]]);
+    const byFile = new Map();
     const classish = /^-?[a-zA-Z_][a-zA-Z0-9_-]*$/;
 
     let tokens;
@@ -238,10 +232,7 @@ function inlinePage(file, jsTokens) {
 }
 
 if (isMainThread) {
-    const files = findFiles(distDir, ".html").filter((file) => {
-        const rel = path.relative(distDir, file).replace(/\\/g, "/");
-        return !SKIP_PAGES.some((p) => p.test(rel));
-    });
+    const files = findFiles(distDir, ".html");
 
     // Workers load JSDOM while this runs. Structured clone carries the Map of Sets as-is.
     const setup = harvestJsTokens();

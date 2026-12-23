@@ -23,7 +23,6 @@ const STANDALONE_ASSETS = [
     "js/ui/birthday.js",
     "js/timezone_conversion.js",
     "js/core.js",
-    "js/ads.js",
 ];
 
 // Content hashes, not ?v= timestamps: during deploy propagation an edge can cache
@@ -149,8 +148,8 @@ function rewriteAssetRefs(assets) {
         let output = input;
 
         for (const { url, hashedUrl } of assets) {
-            // The query covers `?v={{ buildVersion }}` and the literal in
-            // react-solvers/index.html. The quote lookahead stops longer sibling paths matching.
+            // The query covers `?v={{ buildVersion }}`. The quote lookahead stops
+            // longer sibling paths matching.
             const ref = new RegExp(`${url.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(\\?v=[0-9]+)?(?=["'])`, "g");
             output = output.replace(ref, () => {
                 hits.set(url, hits.get(url) + 1);

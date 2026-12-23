@@ -36,6 +36,53 @@ const FILTERS = ["--include", "*.webp", "--include", "*.png", "--include", "*.jp
 // call) 403s like an auth failure on the first upload of a new map.
 const NO_BUCKET_CHECK = ["--s3-no-check-bucket"];
 
+// functions/games/[[path]].js lets the edge keep an image for a day, and a
+// replaced image keeps its URL, so every change purges its map's folder from the
+// edge. Reads CF_ZONE_ID and CF_PURGE_TOKEN (an API token with the Zone > Cache
+// Purge permission) from a gitignored .env at the repo root.
+const SITE_HOST = "mmmrkennedy.com";
+
+/** "BO7/astra_malorum/pictures/x.webp" -> "BO7/astra_malorum" */
+const mapOf = (rel) => rel.split(/[\\/]/).slice(0, 2).join("/");
+
+/** One prefix per map covers its images at every ?w= tier, plus its pages. */
+async function purgeMaps(maps) {
+    if (!maps.size) return;
+    const zone = process.env.CF_ZONE_ID;
+    const token = process.env.CF_PURGE_TOKEN;
+    const stale = "  Until then the edge can serve the old copies of changed images for up to a day.";
+    if (!zone || !token) {
+        console.log("\n  Edge cache NOT purged: set CF_ZONE_ID and CF_PURGE_TOKEN in .env.");
+        console.log(stale);
+        return;
+    }
+
+    const prefixes = [...maps].sort().map((m) => `${SITE_HOST}/games/${m}/`);
+    // The API takes at most 100 prefixes per call.
+    for (let i = 0; i < prefixes.length; i += 100) {
+        let failure;
+        try {
+            const res = await fetch(`https://api.cloudflare.com/client/v4/zones/${zone}/purge_cache`, {
+                method: "POST",
+                headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+                body: JSON.stringify({ prefixes: prefixes.slice(i, i + 100) }),
+            });
+            const body = await res.json().catch(() => ({}));
+            if (!res.ok || !body.success) {
+                failure = `HTTP ${res.status}: ${body.errors?.map((e) => e.message).join("; ") || "no detail"}`;
+            }
+        } catch (err) {
+            failure = err.message;
+        }
+        if (failure) {
+            console.log(`\n  Edge cache purge failed (${failure}).`);
+            console.log(stale);
+            return;
+        }
+    }
+    console.log(`\n  Purged the edge cache for ${maps.size === 1 ? [...maps][0] : `${maps.size} maps`}.`);
+}
+
 function findRclone() {
     const dir = path.join(REPO, "guide_making_utils", "rclone");
     for (const name of ["rclone.exe", "rclone"]) {
@@ -328,14 +375,18 @@ async function doVariants(ask) {
     let mapRel = "";
     if (scope === "o") mapRel = await askMap(ask, "generate variants for");
 
-    await runVariants(ask, mapRel);
+    await purgeMaps(await runVariants(ask, mapRel));
 }
 
+/** Returns the maps whose variants it uploaded, for purgeMaps. */
 async function runVariants(ask, mapRel) {
     const root = mapRel ? path.join(SRC, ...mapRel.split("/")) : SRC;
 
     console.log("\n  Scanning…");
     const { jobs, skippedSmall, upToDate } = planVariants(root);
+    // Maps whose variants this run may replace, for purgeMaps.
+    const touched = new Set(jobs.map((job) => mapOf(path.relative(SRC, job.src))));
+    if (mapRel) touched.add(mapRel);
 
     console.log(`  to encode      : ${jobs.length}`);
     console.log(`  already cached : ${upToDate}`);
@@ -346,7 +397,7 @@ async function runVariants(ask, mapRel) {
         console.log(`  and interrupting is safe — finished files are kept.`);
         if (!(await confirm(ask, `Encode ${jobs.length} variants now? (y/N):`))) {
             console.log("  Cancelled.");
-            return;
+            return new Set();
         }
         const failed = await encodeAll(jobs);
         if (failed) console.log(`  ${failed} failed to encode.`);
@@ -362,7 +413,7 @@ async function runVariants(ask, mapRel) {
 
     if (!(await confirm(ask, "\n  Upload variants to R2? (y/N):"))) {
         console.log("  Left in .variants/ — re-run to upload later.");
-        return;
+        return new Set();
     }
 
     for (const tier of TIERS) {
@@ -372,12 +423,14 @@ async function runVariants(ask, mapRel) {
         console.log(`\n  ${local}\n  -> ${remote}\n`);
         if (rclone(["copy", local, remote, ...FILTERS, ...NO_BUCKET_CHECK, "--progress", "--transfers", "8"]) !== 0) {
             console.log(`\n  Upload of ${tier}w failed.`);
-            return;
+            // Earlier tiers may have landed.
+            return touched;
         }
     }
 
     console.log("\n  Done. Bucket now holds:");
     for (const tier of TIERS) rclone(["size", `${BUCKET}/variants/${tier}`, ...NO_BUCKET_CHECK]);
+    return touched;
 }
 
 class Eof extends Error {}
@@ -416,14 +469,15 @@ async function confirm(ask, question, defaultYes = false) {
 }
 
 // Defaults to yes: missing variants fail silently, the Function just serves full-size masters.
+// Returns runVariants' maps.
 async function offerVariants(ask, mapRel) {
-    if (spawnSync("cwebp", ["-version"], { stdio: "ignore" }).error) return;
+    if (spawnSync("cwebp", ["-version"], { stdio: "ignore" }).error) return new Set();
     const where = mapRel || "every map";
     if (!(await confirm(ask, `\n  Generate + upload size variants for ${where} now? (Y/n):`, true))) {
         console.log("  Skipped. Those images will serve full-size until you run option 3.");
-        return;
+        return new Set();
     }
-    await runVariants(ask, mapRel);
+    return runVariants(ask, mapRel);
 }
 
 async function doUpload(ask) {
@@ -461,14 +515,18 @@ async function doUpload(ask) {
     }
 
     console.log("");
-    if (!applyPlan(source, remote, plan)) return;
+    // New images were never cached, so only replacements need purging. A failed
+    // upload still purges: some files may have landed.
+    const prefix = scope === "o" ? `${mapForVariants}/` : "";
+    const stale = new Set(plan.changed.map((f) => mapOf(prefix + f.path)));
+    if (!applyPlan(source, remote, plan)) return void (await purgeMaps(stale));
 
     console.log("\n  Bucket now holds:");
     rclone(["size", remote, ...NO_BUCKET_CHECK]);
-    console.log("\n  Replacements go live immediately — no purge needed. Cache-Control: no-cache");
-    console.log("  stops the edge serving a stored copy without checking R2 first.");
 
-    await offerVariants(ask, scope === "o" ? mapForVariants : "");
+    // Purged after the variants, so the edge can't re-cache an old one in between.
+    for (const map of await offerVariants(ask, scope === "o" ? mapForVariants : "")) stale.add(map);
+    await purgeMaps(stale);
 }
 
 async function doSync(ask) {
@@ -514,14 +572,15 @@ async function doSync(ask) {
     }
 
     console.log("");
+    const stale = new Set(plan.changed.length || plan.deleted.length ? [map] : []);
     // Pass --checksum through, or size+time skips the same-size re-encodes the dry run flagged.
-    if (!applyPlan(source, remote, plan, extra)) return;
+    if (!applyPlan(source, remote, plan, extra)) return void (await purgeMaps(stale));
 
     console.log("\n  Bucket now holds:");
     rclone(["size", remote, ...NO_BUCKET_CHECK]);
-    console.log("\n  Replacements go live immediately — no purge needed.");
 
-    await offerVariants(ask, map);
+    for (const m of await offerVariants(ask, map)) stale.add(m);
+    await purgeMaps(stale);
 }
 
 function showHelp() {
@@ -558,6 +617,11 @@ function showHelp() {
       How much of the 10GB free tier is used.
 
   ---------------------------------------------------------------------------
+  The edge keeps each image for a day. After options 1-3 replace or delete
+  images, the affected maps are purged from the edge, which needs CF_ZONE_ID
+  and CF_PURGE_TOKEN (permission: Zone > Cache Purge) in .env at the repo root.
+
+  ---------------------------------------------------------------------------
   Typical: add screenshots -> (1) -> say yes to variants -> commit -> push.
   Re-shot a map: (2) -> say yes to variants.
 
@@ -567,6 +631,12 @@ function showHelp() {
 }
 
 async function main() {
+    try {
+        process.loadEnvFile(path.join(REPO, ".env"));
+    } catch {
+        // No .env: purgeMaps says what's missing when it's needed.
+    }
+
     if (!RCLONE) {
         console.error(`\n  rclone not found in ${path.join(REPO, "guide_making_utils", "rclone")}`);
         console.error("  Download it from rclone.org and unzip it there.");

@@ -22,7 +22,7 @@ module.exports = function(eleventyConfig) {
     eleventyConfig.setUseGitIgnore(false);
     eleventyConfig.addWatchTarget("./.solver-ssr/");
     const { smartCopyImages } = require("./build_scripts/eleventy/copy-images.cjs");
-    const { solverPages, solverIndex, solverSpokes } = require("./build_scripts/eleventy/solver-index.cjs");
+    const { solverPages, solverSpokes } = require("./build_scripts/eleventy/solver-index.cjs");
 
     // classifyLinks first: it must not see the tables of contents domPass builds.
     eleventyConfig.addTransform("classifyLinks", classifyLinks);
@@ -30,6 +30,10 @@ module.exports = function(eleventyConfig) {
     eleventyConfig.addTransform("injectReactBundle", injectReactBundle);
     eleventyConfig.addTransform("prerenderSolvers", prerenderSolvers);
     eleventyConfig.addTransform("unlinkUnwrittenGuides", unlinkUnwrittenGuides);
+
+    // index.html there is the `dev:react` bench, not a page: Vite serves it in dev
+    // and the production bundle is built from main.tsx.
+    eleventyConfig.ignores.add("src/react-solvers/**");
 
     eleventyConfig.setServerPassthroughCopyBehavior("passthrough");
 
@@ -58,7 +62,6 @@ module.exports = function(eleventyConfig) {
     });
 
     eleventyConfig.addCollection("solverPages", solverPages);
-    eleventyConfig.addCollection("solverIndex", solverIndex);
     eleventyConfig.addFilter("solverSpokes", solverSpokes);
 
     // Canonicals must match Cloudflare Pretty URLs

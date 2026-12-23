@@ -48,8 +48,8 @@ function mount(element: HTMLElement) {
                 </SolverReportRoot>,
                 element,
             );
-            // line-flagger.ts waits for this before flagging prerendered solvers,
-            // since hydration would reconcile away its injected ⚑ nodes.
+            // line-flagger.ts waits for this before treating a prerendered solver's
+            // lines as flaggable, since hydration would reconcile away its changes.
             document.dispatchEvent(new CustomEvent("solver:hydrated", { detail: { element } }));
         })
         .catch((error) => console.error(`${name}: failed to load solver chunk:`, error));
@@ -60,13 +60,14 @@ function mount(element: HTMLElement) {
 window.SolverReport = { read: readSolverInputs };
 
 // Waits for DOMContentLoaded because line-flagger.ts only starts listening for
-// solver:hydrated then, and a chunk that landed first would never get its flags.
+// solver:hydrated then, and a chunk that landed first would never get its report button.
 document.addEventListener("DOMContentLoaded", () => {
     document.querySelectorAll<HTMLElement>("[data-solver]").forEach(mount);
 });
 
-// Dev preview only (src/react-solvers/index.html). Dynamic so its static imports
-// of every solver stay out of the entry chunk.
-if (document.getElementById("root")) {
+// Dev bench only (src/react-solvers/index.html, served by `bun run dev:react`).
+// Dynamic so its static imports of every solver stay out of the entry chunk, and
+// behind DEV so production builds drop the chunk entirely.
+if (import.meta.env.DEV && document.getElementById("root")) {
     void import("./dev-harness");
 }

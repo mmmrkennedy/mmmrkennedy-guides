@@ -127,9 +127,7 @@
 
 @media (width >= 30em) { /* --bp-xs */
     .quick-links-container,
-    .content-container,
-    .ad-inline,
-    .ad-multiplex {
+    .content-container {
         max-width: 100%;
     }
 }
@@ -143,9 +141,7 @@
     }
 
     .quick-links-container,
-    .content-container,
-    .ad-inline,
-    .ad-multiplex {
+    .content-container {
         padding: var(--space-sm) var(--space-lg);
         max-width: var(--content-max-width);
     }
@@ -255,11 +251,6 @@
 @media (width >= 90em) { /* --bp-xl */
     /* The sidebar TOC replaces quick links. */
     .quick-links-container { display: none; }
-
-    .ad-right-sidebar,
-    .ad-left-sidebar {
-        display: block;
-    }
 
     .sidebar-toc {
         /* Floats in <main>'s left margin, so <main> stops it short of the footer.

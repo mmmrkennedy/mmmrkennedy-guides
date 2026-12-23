@@ -5,7 +5,6 @@ useIndexNav: true
 skipTOC: true
 noFlags: true
 noLegend: true
-ogImage: https://mmmrkennedy.com/og_image.webp
 keywords: Call of Duty, Zombies, Easter Egg, Guide, Walkthrough, Quest, Side Quest, Main Quest
 title: "Call of Duty Zombies Easter Eggs & Quests Guides"
 description: "Step-by-step Call of Duty Zombies Easter Egg guides for every map. Main and side quest walkthroughs with pictures and video, World at War to Black Ops 7."
@@ -45,7 +44,7 @@ description: "Step-by-step Call of Duty Zombies Easter Egg guides for every map.
     </div>
     <div class="index-nav__row">
         <div class="index-nav__chips"></div>
-        <!-- Completion tally. Filled in by index-filter.ts by counting the map. links below, so the number can never drift from the actual list. Hidden until then, so no placeholder shows if the script doesn't run. -->
+        <!-- Completion tally, counted from the map links below at build time (renderIndexProgress in build_scripts/eleventy/index-nav.cjs), so it can never drift from the list. -->
         <span class="index-progress" data-index-progress hidden></span>
     </div>
 </nav>

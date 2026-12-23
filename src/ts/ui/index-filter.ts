@@ -29,39 +29,6 @@ document.addEventListener("DOMContentLoaded", () => {
 
     const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-    // Keyed by path so a map listed under two games counts once. Disabled links
-    // carry data-href, not href (unlinkUnwrittenGuides in build_scripts/eleventy/links.cjs).
-    function renderProgress(): void {
-        const box = document.querySelector<HTMLElement>("[data-index-progress]");
-        if (!box) return;
-
-        const maps = new Map<string, boolean>();
-        container!.querySelectorAll<HTMLAnchorElement>("a[href], a[data-href]").forEach((a) => {
-            if (a.classList.contains("solver-link")) return;
-            const target = a.getAttribute("href") ?? a.getAttribute("data-href") ?? "";
-            const path = target.split(/[?#]/)[0].replace(/\/+$/, "");
-            if (!path.startsWith("/games/")) return;
-            const complete = !a.classList.contains("disabled");
-            maps.set(path, (maps.get(path) ?? false) || complete);
-        });
-
-        const total = maps.size;
-        if (total === 0) return;
-        let done = 0;
-        for (const complete of maps.values()) if (complete) done++;
-
-        // So one missing map never rounds to 100%.
-        let pct = Math.round((done / total) * 100);
-        if (pct === 100 && done < total) pct = 99;
-        if (pct === 0 && done > 0) pct = 1;
-
-        box.textContent = `${done} / ${total} Guides Complete · ${pct}%`;
-        const left = total - done;
-        box.title = left === 0 ? "Every map is covered" : `${left} still being written`;
-        box.hidden = false;
-    }
-    renderProgress();
-
     // Touch has no hover to show the not-allowed cursor, so a tap explains instead.
     // Reuses .gfb-toast from feedback.css.
     const toast = document.createElement("div");

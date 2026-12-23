@@ -241,9 +241,7 @@
 }
 
 .quick-links-container,
-.content-container,
-.ad-inline,
-.ad-multiplex {
+.content-container {
     text-align: left;
     padding: var(--space-md);
     position: relative;

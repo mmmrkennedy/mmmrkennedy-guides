@@ -66,11 +66,6 @@ export default defineConfig({
         open: true,
     },
 
-    css: {
-        preprocessorOptions: {
-        },
-    },
-
     build: {
         outDir: path.resolve(__dirname, "./dist/react-solvers"),
 
@@ -81,13 +76,14 @@ export default defineConfig({
         manifest: true,
 
         rollupOptions: {
-            input: path.resolve(__dirname, "src/react-solvers/index.html"),
+            // Not index.html: that page is the `dev:react` bench and must not ship.
+            // solvers.cjs finds this entry in the manifest as "src/main.tsx".
+            input: path.resolve(__dirname, "src/react-solvers/src/main.tsx"),
             output: {
                 // Not IIFE: it can't code-split, so every solver would ship to every
                 // guide. solvers.cjs already injects a <script type="module"> tag.
                 format: "es",
             },
-            external: ["/css/styles.css", "css/styles.css"],
         },
     },
 });

@@ -13,10 +13,6 @@
     font-size: var(--font-size-sm);
 }
 
-.gfb-flaggable {
-    position: relative;
-}
-
 /* Injected by line-flagger.ts, never rendered by the solver component. */
 .gfb-solver-bar {
     display: flex;

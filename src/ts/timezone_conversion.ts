@@ -1,41 +1,6 @@
 import { log } from "./core/logger";
 
-function getEquivalentTimesInTimezone(timezone? :string): { equivalentTo12AMEST: string, equivalentTo1AMEST: string } {
-    const isDST: number = isESTInDST();
-
-    // EST is UTC-5
-    const dateAt12AM = new Date();
-    dateAt12AM.setUTCHours(5 - isDST, 0, 0, 0);
-
-    const dateAt1AM = new Date();
-    dateAt1AM.setUTCHours(6 - isDST, 0, 0, 0);
-
-    const options: Intl.DateTimeFormatOptions = {
-        hour: "numeric",
-        minute: "numeric",
-        second: "numeric",
-        timeZoneName: "short",
-    };
-    if (timezone) {
-        options.timeZone = timezone;
-    }
-
-    const equivalentTo12AMEST: string = dateAt12AM.toLocaleString(undefined, options);
-    const equivalentTo1AMEST: string = dateAt1AM.toLocaleString(undefined, options);
-
-    return {
-        equivalentTo12AMEST,
-        equivalentTo1AMEST,
-    };
-}
-
-function formatTime(localeString: string) {
-    const [time, tzRaw] = localeString.split(" ");
-    const tz = tzRaw.toUpperCase().includes("P") ? "PM" : "AM";
-    const formattedTime = time.toLowerCase().replace(":00:00", "");
-    return `${formattedTime} ${tz}`;
-}
-
+/** 1 while New York is on daylight time, else 0. */
 function isESTInDST(): number {
     const timeZoneName: string = new Date().toLocaleString("en-US", {
         timeZone: "America/New_York",
@@ -45,9 +10,21 @@ function isESTInDST(): number {
     return Number(timeZoneName.includes("EDT"));
 }
 
-document.addEventListener("DOMContentLoaded", function () {
-    const userLocalTimes = getEquivalentTimesInTimezone();
+/**
+ * In the reader's own clock format. 12-hour clocks drop whole-hour minutes
+ * ("5 PM"); 24-hour clocks keep them ("17:00"), where a bare "17" reads oddly.
+ */
+function formatTime(format: Intl.DateTimeFormat, date: Date): string {
+    const parts = format.formatToParts(date);
+    const minute = parts.findIndex((p) => p.type === "minute");
+    if (minute > 0 && parts[minute].value === "00" && parts.some((p) => p.type === "dayPeriod")) {
+        // The separator before the minutes goes too.
+        parts.splice(minute - 1, 2);
+    }
+    return parts.map((p) => p.value).join("");
+}
 
+document.addEventListener("DOMContentLoaded", function () {
     const timezone_element: HTMLElement | null = document.getElementById("timezone_conversion");
 
     if (!timezone_element) {
@@ -55,10 +32,15 @@ document.addEventListener("DOMContentLoaded", function () {
         return;
     }
 
-    const time_1: string = formatTime(userLocalTimes.equivalentTo12AMEST);
-    const time_2: string = formatTime(userLocalTimes.equivalentTo1AMEST);
+    // 12 AM and 1 AM Eastern. EST is UTC-5.
+    const easternOffset = 5 - isESTInDST();
+    const start = new Date();
+    start.setUTCHours(easternOffset, 0, 0, 0);
+    const end = new Date(start.getTime() + 60 * 60 * 1000);
 
-    if (time_1 && time_2 && !(time_1 === "12 AM" && time_2 === "1 AM")) {
-        timezone_element.innerHTML = ` (the equivalent in your local time is <strong>${time_1}</strong> to <strong>${time_2}</strong>)`;
-    }
+    // Nothing to convert for a reader whose clock already matches Eastern time.
+    if (start.getTimezoneOffset() === easternOffset * 60) return;
+
+    const format = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
+    timezone_element.innerHTML = ` (the equivalent in your local time is <strong>${formatTime(format, start)}</strong> to <strong>${formatTime(format, end)}</strong>)`;
 });

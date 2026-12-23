@@ -53,23 +53,16 @@
 /*.js
   Cache-Control: public, max-age=2592000, must-revalidate
 
-# Images are not content-hashed, so a changed image keeps its URL. no-cache
-# means "store, but revalidate before reuse", not "don't cache" (that is
-# no-store). Browser sends a conditional request and gets a 304 when unchanged.
+# The root PNGs (og_image, apple-touch-icon) are not content-hashed, so a changed
+# image keeps its URL. no-cache means "store, but revalidate before reuse", not
+# "don't cache" (that is no-store). Browser sends a conditional request and gets a
+# 304 when unchanged. Guide images come from functions/games/[[path]].js, which
+# sets its own headers.
 #
 # Only works while the zone's Browser Cache TTL is "Respect Existing Headers"
 # (dashboard, Caching > Configuration). A duration there overrides any shorter
 # origin TTL, which is what served 4h-stale images until 2026-07-24.
-/*.webp
-  Cache-Control: public, no-cache
-
-/*.jpg
-  Cache-Control: public, no-cache
-
 /*.png
-  Cache-Control: public, no-cache
-
-/*.gif
   Cache-Control: public, no-cache
 
 /*.woff2
@@ -86,16 +79,15 @@
 # The CSP covers only what a static header can cover without a nonce. It is not
 # an XSS defence and Lighthouse will still say so: script-src is absent on
 # purpose, because the pages carry inline handlers (the Back to Top buttons, the
-# media=print stylesheet swap) and load AdSense, so the only script-src that
-# would work is one with 'unsafe-inline', which buys nothing. What is here does
+# media=print stylesheet swap), so the only script-src that would work is one
+# with 'unsafe-inline', which buys nothing. What is here does
 # work: object-src kills plugin embeds, base-uri stops an injected <base> from
 # re-pointing every relative URL, and form-action stops an injected form from
 # posting off-site. The site has no <form>, <base>, <object> or <embed>, so none
 # of it can break anything today.
 #
-# Not set: require-trusted-types-for. It would break the site outright — ads.ts,
-# line-flagger.ts and the quick-links builder all assign innerHTML, as does
-# AdSense itself.
+# Not set: require-trusted-types-for. It would break the site outright:
+# line-flagger.ts and the quick-links builder both assign innerHTML.
 /*
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff

@@ -1,6 +1,5 @@
-// Per-page view counter. Requires a D1 database bound as `DB`
-// (Pages → Settings → Functions → D1 bindings). Response shape is read by
-// src/ts/ui/footer.ts.
+// Per-page view counter on the D1 `DB` binding (wrangler.toml). Response shape is
+// read by src/ts/ui/footer.ts.
 
 import { normalizePath, json, isProductionHost } from "./_shared.js";
 
@@ -28,26 +27,20 @@ export async function onRequestPost({ request, env }) {
         return json({ path, count: await readCount(env, path), counted: false });
     }
 
-    const row = await env.DB.prepare(
-        "INSERT INTO views (path, count) VALUES (?1, 1) " +
-            "ON CONFLICT(path) DO UPDATE SET count = count + 1 " +
-            "RETURNING count",
-    )
-        .bind(path)
-        .first();
-
-    // Best-effort: the total above must succeed even if view_days isn't migrated.
+    // One round trip for the running total and the per-day row trending.js reads.
     const day = new Date().toISOString().slice(0, 10); // UTC
-    try {
-        await env.DB.prepare(
+    const [total] = await env.DB.batch([
+        env.DB.prepare(
+            "INSERT INTO views (path, count) VALUES (?1, 1) " +
+                "ON CONFLICT(path) DO UPDATE SET count = count + 1 " +
+                "RETURNING count",
+        ).bind(path),
+        env.DB.prepare(
             "INSERT INTO view_days (path, day, count) VALUES (?1, ?2, 1) " +
                 "ON CONFLICT(path, day) DO UPDATE SET count = count + 1",
-        )
-            .bind(path, day)
-            .run();
-    } catch {
-        /* ignore */
-    }
+        ).bind(path, day),
+    ]);
 
-    return json({ path, count: row ? row.count : 1 });
+    const count = total.results?.[0]?.count;
+    return json({ path, count: Number.isFinite(count) ? count : 1 });
 }

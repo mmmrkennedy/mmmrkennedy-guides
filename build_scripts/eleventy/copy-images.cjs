@@ -1,11 +1,15 @@
 const fs = require("fs");
 const path = require("path");
 
-// Also covers video, audio and a few root-level static files.
-const IMAGE_EXTENSIONS = new Set([
-    ".webp", ".png", ".jpg", ".jpeg", ".svg", ".gif", ".webm", ".ico", ".xml", ".txt",
+// Images, video and audio. Text files under src/games are author notes, not
+// assets, so they stay out of the deployment.
+const MEDIA_EXTENSIONS = new Set([
+    ".webp", ".png", ".jpg", ".jpeg", ".svg", ".gif", ".webm",
     ".flac", ".mp3", ".ogg", ".wav", ".m4a",
 ]);
+
+// The root also has robots.txt and ads.txt.
+const ROOT_EXTENSIONS = new Set([...MEDIA_EXTENSIONS, ".ico", ".txt"]);
 
 function walkDir(dir, results = []) {
     if (!fs.existsSync(dir)) return results;
@@ -13,7 +17,7 @@ function walkDir(dir, results = []) {
         const fullPath = path.join(dir, entry.name);
         if (entry.isDirectory()) {
             walkDir(fullPath, results);
-        } else if (IMAGE_EXTENSIONS.has(path.extname(entry.name).toLowerCase())) {
+        } else if (MEDIA_EXTENSIONS.has(path.extname(entry.name).toLowerCase())) {
             results.push(fullPath);
         }
     }
@@ -59,7 +63,7 @@ async function smartCopyImages() {
         // Root-level assets are never skipped: crawlers fetch og_image.png and the
         // favicon by absolute URL, outside the images Function.
         ...fs.readdirSync("src", { withFileTypes: true })
-            .filter((e) => e.isFile() && IMAGE_EXTENSIONS.has(path.extname(e.name).toLowerCase()))
+            .filter((e) => e.isFile() && ROOT_EXTENSIONS.has(path.extname(e.name).toLowerCase()))
             .map((e) => ({ src: path.join("src", e.name), dest: path.join("dist", e.name) })),
     ];
 

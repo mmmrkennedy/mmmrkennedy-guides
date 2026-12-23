@@ -4,7 +4,7 @@
 <div class="content-container">
     <div class="solver-hub">
         {%- for s in collections.solverPages | solverSpokes(page.url) %}
-        <a class="solver-hub__card" data-prefetchable href="{{ s.url | cleanUrl }}">
+        <a class="solver-hub__card" href="{{ s.url | cleanUrl }}">
             <h2 class="solver-hub__name">{{ s.data.solverTitle }}</h2>
             <span class="solver-hub__line">{{ s.data.hubLine or s.data.description }}</span>
         </a>

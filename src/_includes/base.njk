@@ -96,7 +96,7 @@
         {%- endif %}
     {%- endif %}
 
-    <!-- AdSense verification only; ads.ts injects adsbygoogle.js when a slot is pushed. -->
+    <!-- AdSense site verification, kept with ads.txt so ads can return without re-verifying. -->
     <meta name="google-adsense-account" content="ca-pub-2164582284838563">
 
     <link rel="icon" type="image/x-icon" href="/favicon/favicon.ico">
@@ -125,7 +125,7 @@
             "name": "{{ title }}",
             "description": "{{ metaDescription }}",
             "url": "https://mmmrkennedy.com{{ page.url }}",
-            "image": "{{ ogImage }}",
+            "image": "{{ ogImage or 'https://mmmrkennedy.com/og_image.png' }}",
             "author": {
                 "@type": "Person",
                 "name": "mmmrkennedy",
@@ -247,14 +247,6 @@
         <span class="btn-label">Back to Top</span>
     </button>
 {%- endset %}
-{%- set adToggle %}
-<div class="version-display">
-        <div class="version-and-toggle">
-            <button type="button" id="ad-toggle-btn" class="ad-toggle-btn" aria-pressed="true">Hide Ads</button>
-            <span id="ad-mode-indicator" class="ad-mode-indicator"></span>
-        </div>
-    </div>
-{%- endset %}
 {%- if not homePage %}
 <div class="top-buttons-background-box">
     <h1 class="title-text">{{ pageHeading }}</h1>
@@ -281,7 +273,6 @@
         <span class="btn-label">Home</span>
     </a>
     {{ backToTop | safe }}
-    {{ adToggle | safe }}
 </div>
 {%- endif %}
 
@@ -289,7 +280,6 @@
     {%- if homePage %}
     <h1 class="page-title">{{ title }}</h1>
     {{ backToTop | safe }}
-    {{ adToggle | safe }}
     {%- endif %}
     {#- The footer stays outside: inside <main> it loses its contentinfo role. #}
     <main{% if homePage %} class="content-container"{% endif %}>
@@ -378,7 +368,6 @@
 {%- if homePage %}
 <script src="/js/ui/birthday.js?v={{ site.buildVersion }}" defer></script>
 {%- endif %}
-<script src="/js/ads.js?v={{ site.buildVersion }}" async></script>
 
 {%- if useReactSolvers %}
     <!-- REACT_BUNDLE_PLACEHOLDER -->

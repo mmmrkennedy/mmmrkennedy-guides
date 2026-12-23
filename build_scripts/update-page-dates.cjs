@@ -63,8 +63,10 @@ for (const line of lines(git("log --format=%cI --name-only --diff-filter=ACMRT")
     }
 }
 
-const pages = new Set(lines(git('ls-files -- "*.html"')));
-const staged = new Set(lines(git('diff --cached --name-only --diff-filter=ACMR -- "*.html"')));
+// Site pages only: not design/ mock-ups or the src/react-solvers dev bench.
+const PAGES = '"src/*.html" ":(exclude)src/react-solvers/*"';
+const pages = new Set(lines(git(`ls-files -- ${PAGES}`)));
+const staged = new Set(lines(git(`diff --cached --name-only --diff-filter=ACMR -- ${PAGES}`)));
 const now = nowIso();
 const lastmod = {};
 const editcount = {};

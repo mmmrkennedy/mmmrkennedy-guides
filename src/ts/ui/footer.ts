@@ -3,15 +3,13 @@ import { log } from "../core/logger";
 /**
  * The build bakes relative ages in (`lastmodRelative`/`releasedRelative` in
  * eleventy.config.cjs), but that text goes stale after deploy, so re-render here.
- * The buckets must match `formatRelativeDate` in build_scripts/eleventy/dates.cjs,
- * or wording visibly flips on load.
+ * The buckets and wording must match `formatRelativeDate` in
+ * build_scripts/eleventy/dates.cjs, or the text visibly flips on load.
  */
 document.addEventListener("DOMContentLoaded", () => {
     const updated = document.querySelectorAll<HTMLTimeElement>("time[datetime].site-footer__updated");
     const released = document.querySelectorAll<HTMLTimeElement>("time[datetime].site-footer__released");
     if (updated.length === 0 && released.length === 0) return;
-
-    const fmt = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
 
     updated.forEach((node) => {
         const days = daysSince(node.dateTime);
@@ -37,10 +35,19 @@ document.addEventListener("DOMContentLoaded", () => {
 
     function relative(days: number): string {
         if (days < 1) return "today";
-        if (days < 7) return fmt.format(-days, "day");
-        if (days < 31) return fmt.format(-Math.round(days / 7), "week");
-        if (days < 365) return fmt.format(-Math.max(1, Math.round(days / 30.44)), "month");
-        return fmt.format(-Math.max(1, Math.round(days / 365.25)), "year");
+        if (days < 7) return ago(days, "day");
+        if (days < 31) return ago(Math.round(days / 7), "week");
+        if (days < 365) return ago(Math.max(1, Math.round(days / 30.44)), "month");
+        return ago(Math.max(1, Math.round(days / 365.25)), "year");
+    }
+
+    /**
+     * Same text as the build's Intl.RelativeTimeFormat("en", { numeric: "auto" }),
+     * which costs ~50ms to set up on a slow phone.
+     */
+    function ago(n: number, unit: "day" | "week" | "month" | "year"): string {
+        if (n === 1) return unit === "day" ? "yesterday" : "last " + unit;
+        return `${n} ${unit}s ago`;
     }
 });
 

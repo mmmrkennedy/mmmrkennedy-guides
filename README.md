@@ -6,31 +6,8 @@ The goal of this site is to archive and compile accurate and up-to-date informat
 
 The plan is to also include solvers for steps that require them (such as Attack of the Radioactive Thing's Chemicals and Gorod Krovi's Valves).
 
-## Roadmap
+## Progress
 
-Next:
-
-- Moon (BO1)
-
-Finished:
-
-- All Of Black Ops Cold War
-- All Of Vanguard
-- All Of Black Ops 4
-- All of Infinite Warfare
-- All of World at War
-- All of WW2
-- Liberty Falls (BO6)
-- Shadows of Evil (BO3)
-- Terminus (BO6)
-- Ascension (BO1)
-- Nuketown (BO2)
-- Ashes Of The Damned (BO7)
-- Astra Malorum (BO7)
-- Call of the Dead (BO1)
-- Shangri-La (BO1)
-- Der Eisendrache (BO3)
-- Mob of the Dead (BO2)
-- All of Advanced Warfare
+The homepage lists every map and keeps a running "Guides Complete" tally. Maps whose guides are still being written show as plain text instead of links.
 
 If you have any suggestions or feedback, or you'd even like to contribute, join the Discord (https://discord.com/invite/hQng3Yz48A).

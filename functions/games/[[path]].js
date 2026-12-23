@@ -24,11 +24,14 @@ const CONTENT_TYPES = {
     gif: "image/gif",
 };
 
-// Images aren't content-hashed, so always revalidate; R2 ETags make that a 304.
+// Images aren't content-hashed, so browsers revalidate every view (R2 ETags make
+// that a 304) while the edge keeps a copy for a day. A replaced image keeps its
+// URL, so build_scripts/r2.mjs purges the map's folder from the edge after an upload.
 const CACHE_CONTROL = "public, no-cache";
+const CDN_CACHE_CONTROL = "public, max-age=86400";
 
 export async function onRequestGet(context) {
-    const { request, env, next, waitUntil } = context;
+    const { request, env, next } = context;
     const url = new URL(request.url);
 
     // pathname is "/games/<folder>/...", so the folder is segment 2.
@@ -44,12 +47,6 @@ export async function onRequestGet(context) {
 
     // No binding (e.g. local wrangler): fall through to any copy in the deployment.
     if (!env.IMAGES) return next();
-
-    // Inert under `no-cache` (Cloudflare never stores it), so every request costs
-    // an R2 Class B op. Kept so it works if CACHE_CONTROL ever gets a real max-age.
-    const cache = caches.default;
-    const cached = await cache.match(request);
-    if (cached) return cached;
 
     // pathname is percent-encoded; R2 keys are raw.
     const rel = decodeURIComponent(url.pathname).slice("/games".length);
@@ -83,6 +80,7 @@ export async function onRequestGet(context) {
     const headers = new Headers();
     headers.set("ETag", object.httpEtag);
     headers.set("Cache-Control", CACHE_CONTROL);
+    headers.set("CDN-Cache-Control", CDN_CACHE_CONTROL);
 
     // The URL doesn't show which copy answered, so this is the only way to verify it.
     headers.set("X-Image-Tier", served);
@@ -105,9 +103,5 @@ export async function onRequestGet(context) {
     );
     headers.set("Content-Length", String(object.size));
 
-    const response = new Response(object.body, { status: 200, headers });
-
-    if (waitUntil) waitUntil(cache.put(request, response.clone()));
-
-    return response;
+    return new Response(object.body, { status: 200, headers });
 }

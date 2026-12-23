@@ -113,13 +113,13 @@ function injectReactBundle(content, outputPath) {
         }
 
         const manifest = cachedManifest;
-        const indexEntry = manifest["index.html"];
-        if (!indexEntry || !indexEntry.file) {
-            console.error("❌ Could not find index.html entry in Vite manifest");
+        const entry = manifest["src/main.tsx"];
+        if (!entry || !entry.file) {
+            console.error("❌ Could not find the src/main.tsx entry in the Vite manifest");
             return content;
         }
 
-        const bundlePath = `/react-solvers/${indexEntry.file}`;
+        const bundlePath = `/react-solvers/${entry.file}`;
         let modified = content;
 
         if (content.includes("<!-- REACT_BUNDLE_MODULEPRELOAD -->")) {

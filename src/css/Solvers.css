@@ -58,8 +58,6 @@
     text-align: center;
 }
 
-/* Don't change .content-container width/margins here: ads.js positionSidebarAd
-   measures its right edge, and full width hides the sidebar ads. */
 .solver-only-page .content-container {
     border-bottom: none;
 }
@@ -418,8 +416,7 @@
     color: var(--color-bg-primary);
 }
 
-.btn--solver:disabled,
-.btn--solver.is-disabled {
+.btn--solver:disabled {
     opacity: 0.4;
     cursor: not-allowed;
 }
@@ -653,8 +650,7 @@
     -webkit-tap-highlight-color: transparent;
 }
 
-.solver-letter-cell:disabled,
-.solver-letter-cell.is-disabled {
+.solver-letter-cell:disabled {
     opacity: 0.35;
     cursor: not-allowed;
 }
@@ -1529,13 +1525,6 @@
     font-weight: 600;
 }
 
-.morse-section-label {
-    margin: 0;
-    color: var(--color-text-secondary);
-    font-size: var(--font-size-sm);
-    font-weight: 500;
-}
-
 .morse-strip {
     display: flex;
     flex-wrap: wrap;
@@ -1688,12 +1677,6 @@
 .morse-banner--answer {
     border-color: var(--color-tip-text);
     color: var(--color-tip-text);
-    font-size: var(--font-size-md);
-}
-
-.morse-banner--split {
-    border-color: var(--color-danger-text);
-    color: var(--color-danger-text);
     font-size: var(--font-size-md);
 }
 

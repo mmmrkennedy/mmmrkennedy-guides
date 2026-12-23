@@ -1,0 +1,4 @@
+# Python tooling (python_utilities/, guide_making_utils/). Set up once with:
+#   python -m venv .venv
+#   .venv/Scripts/python -m pip install -r requirements.txt
+pillow>=12

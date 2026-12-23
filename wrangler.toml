@@ -15,7 +15,8 @@ name = "mmmrkennedyzombiesguides"
 pages_build_output_dir = "dist"
 compatibility_date = "2025-01-01"
 
-# D1 database holding the `flags` (feedback) and `views` tables.
+# D1 database: `flags` (feedback), `views` and `view_days` (view counter and
+# trending), `pageviews` (reading analytics). Tables come from migrations/.
 [[d1_databases]]
 binding = "DB"
 database_name = "guides-feedback"

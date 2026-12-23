@@ -33,7 +33,11 @@ function preRenderIndexNav(document) {
     return true;
 }
 
-/** Must count the same way as renderProgress() in index-filter.ts, which recomputes it at runtime. */
+/**
+ * Keyed by path so a map listed under two games counts once. Runs before
+ * unlinkUnwrittenGuides (links.cjs), but data-href is matched too in case that
+ * order changes.
+ */
 function renderIndexProgress(document, container) {
     const box = document.querySelector("[data-index-progress]");
     if (!box) return;

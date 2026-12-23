@@ -1,8 +1,8 @@
 /**
  * One self-contained classic script per entry, so there are no runtime chunks.
  * Filenames are fixed; minify-assets.js adds the content hash for production.
- * Vite only strips types: `tsc -p tsconfig.scripts.json` type-checks, run first
- * by build:scripts.
+ * Vite only strips types: `tsc -p src/ts` type-checks, run alongside this by
+ * build:prep and first by build:scripts.
  */
 import fs from "fs";
 import path from "path";
@@ -12,10 +12,9 @@ import { build } from "vite";
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const outDir = path.join(root, "dist", "js");
 
-// Separate entries: ads loads `async`, the rest are page-specific.
+// Separate entries: core.js loads on every page, the rest are page-specific.
 const ENTRIES = {
     "core.js": "src/ts/core.ts",
-    "ads.js": "src/ts/ui/ads.ts",
     "ui/index-filter.js": "src/ts/ui/index-filter.ts",
     "ui/birthday.js": "src/ts/ui/birthday.ts",
     "timezone_conversion.js": "src/ts/timezone_conversion.ts",

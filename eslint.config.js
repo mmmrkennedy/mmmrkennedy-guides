@@ -6,12 +6,18 @@ import globals from "globals";
 
 export default [
     {
+        // Generated output and local-only folders. Ignored folders are never
+        // walked, which matters for the multi-GB image archives.
         ignores: [
             "dist/**",
             ".solver-ssr/**",
+            ".wrangler/**",
             "dumped_game_scripts/**",
             ".variants/**",
-            "venv/**",
+            "_img_backup/**",
+            "recovered/**",
+            "q95_compare/**",
+            "PSD ZM_Guides/**",
             ".venv/**",
         ],
     },
@@ -40,41 +46,15 @@ export default [
             "no-debugger": "error",
         },
     },
+    // Every .js file is Node (build scripts, configs, src/_data) or a Cloudflare
+    // Pages Function. Browser code is all TypeScript.
     {
-        files: ["**/*.{js,jsx}"],
-        plugins: {
-            react,
-            "react-hooks": reactHooks,
-        },
+        files: ["**/*.js"],
         languageOptions: {
             ecmaVersion: 2022,
             sourceType: "module",
-            parserOptions: {
-                ecmaFeatures: {
-                    jsx: true,
-                },
-            },
-            globals: {
-                ...globals.browser,
-                process: "readonly",
-                __dirname: "readonly",
-                module: "readonly",
-                require: "readonly",
-            },
-        },
-        settings: {
-            react: {
-                version: "detect",
-            },
         },
         rules: {
-            "react/jsx-uses-react": "error",
-            "react/jsx-uses-vars": "error",
-            "react/prop-types": "off",
-
-            "react-hooks/rules-of-hooks": "error",
-            "react-hooks/exhaustive-deps": "warn",
-
             "no-unused-vars": [
                 "warn",
                 {
@@ -148,6 +128,23 @@ export default [
         },
         rules: {
             "no-console": "off",
+        },
+    },
+    {
+        files: ["**/*.js"],
+        ignores: ["functions/**"],
+        languageOptions: {
+            globals: {
+                ...globals.node,
+            },
+        },
+    },
+    {
+        files: ["functions/**/*.js"],
+        languageOptions: {
+            globals: {
+                ...globals.serviceworker,
+            },
         },
     },
 ];

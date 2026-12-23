@@ -1,5 +1,5 @@
 {
-  "// purpose": "Editor/IDE type-checking for the global browser scripts. Tools resolve a file's project via the nearest tsconfig.json, so this guarantees globals.d.ts (the window.* ambient declarations) is loaded. The production build emits via the root tsconfig.scripts.json; this config never emits.",
+  "// purpose": "Type-checks the global browser scripts, for the IDE and for the build (`tsc -p src/ts` in build:prep). Tools resolve a file's project via the nearest tsconfig.json, so this guarantees globals.d.ts (the window.* ambient declarations) is loaded. Never emits: build_scripts/build-scripts.mjs bundles the scripts.",
   "compilerOptions": {
     "target": "ES2020",
     "module": "ES2020",

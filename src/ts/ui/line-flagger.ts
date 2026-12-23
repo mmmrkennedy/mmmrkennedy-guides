@@ -1,8 +1,10 @@
 import { log } from "../core/logger";
 
 /**
- * data-line-id is an FNV-1a hash of the line's normalized text, so editing a
- * line retires its flags. Failed calls on localhost are a silent no-op.
+ * A line's id is an FNV-1a hash of its normalized text, so editing a line retires
+ * its flags. Nothing is hashed or marked at load: only a picked line, or every line
+ * once the page turns out to have buggy reports. Failed calls on localhost are a
+ * silent no-op.
  */
 type FeedbackReason = "unclear" | "outdated" | "wrong" | "buggy";
 
@@ -27,34 +29,18 @@ interface SolverSnapshot {
     solver: string;
     /** Reader's inputs only, never anything the solver computed from them. */
     state: Record<string, unknown>;
-    /** Came from the DOM fallback rather than window.SolverReport. */
-    scraped?: true;
     build?: string;
     vp?: string;
 }
 
-/* The server enforces its own caps too. */
-const SNAP_MAX_KEYS = 60;
-const SNAP_MAX_KEY = 60;
-const SNAP_MAX_VALUE = 200;
 /** Under the server's 8192, measured in UTF-16 code units as the server does. */
 const SNAP_MAX_CHARS = 7800;
 
-/** Container matches summarize their whole subtree as one entry. */
-const HARVEST_SEL = [
-    '[role="radiogroup"]',
-    ".solver-slot-list",
-    ".solver-grid",
-    ".queens-board",
-    "input",
-    "select",
-    "textarea",
-    ".btn--solver.is-active",
-    '[aria-pressed="true"]',
-].join(", ");
-
-const CELL_ON_SEL =
-    '[aria-pressed="true"], [aria-checked="true"], .is-on, .is-selected, .is-filled, .is-active';
+/** What counts as a line, inside a .content-container. */
+const LINE_SEL = "p, .stats, .title-tier-2, .title-tier-3, .title-tier-4, li:not(.dummy-li)";
+/** Inside a solver only these count, and only once it has hydrated. */
+const SOLVER_LINE_SEL = "p, li:not(.dummy-li)";
+const ALL_LINES = ".content-container :is(" + LINE_SEL + ")";
 
 /**
  * Nested blocks are lines of their own, excluded from the parent's text.
@@ -62,16 +48,15 @@ const CELL_ON_SEL =
  * puts around every <table>.
  */
 const NESTED_BLOCK = "ul, ol, table, p, h3, h4, .table-scroll";
-const NOT_OWN_TEXT = NESTED_BLOCK + ", .gfb-buggy-note";
+/** #timezone_conversion holds the reader's local time, which would give each timezone its own id for that line. */
+const NOT_OWN_TEXT = NESTED_BLOCK + ", .gfb-buggy-note, #timezone_conversion";
 /** Below this the page is a solver or a stub. */
 const MIN_LINES_FOR_LAUNCHER = 5;
 
 document.addEventListener("DOMContentLoaded", () => {
     if (document.body.hasAttribute("data-no-flags")) return;
 
-    const lines = document.querySelectorAll<HTMLElement>(
-        ".content-container p, .content-container .stats, .content-container :is(.title-tier-2, .title-tier-3, .title-tier-4), .content-container li:not(.dummy-li)"
-    );
+    const lines = document.querySelectorAll<HTMLElement>(ALL_LINES);
 
     // Without an SSR build a solver page can have no lines yet. Stay if a solver is
     // going to arrive, or the solver:hydrated listener below never registers.
@@ -242,13 +227,7 @@ document.addEventListener("DOMContentLoaded", () => {
     function openSolverPop(root: HTMLElement): void {
         const name = root.dataset.solver || "UnknownSolver";
         activeTarget = root;
-        // A capture that throws must lose the inputs, not the report.
-        try {
-            activeSnapshot = captureSolver(root, name);
-        } catch (err) {
-            log("warn", "[line-flagger] solver capture failed:", err);
-            activeSnapshot = { v: 2, solver: name, state: {} };
-        }
+        activeSnapshot = captureSolver(root, name);
         buildReasons(SOLVER_REASONS);
         resetForm();
         titleEl.textContent = "Report a solver problem";
@@ -312,7 +291,7 @@ document.addEventListener("DOMContentLoaded", () => {
             // A solver hashes its inputs instead, so re-reports of the same inputs
             // dedupe on UNIQUE (line_hash, ip_hash, reason) and distinct IPs per
             // hash count people hitting that exact input.
-            line_hash: snap ? snapshotHash(snap) : (target.dataset.lineId ?? ""),
+            line_hash: snap ? snapshotHash(snap) : idOf(target),
             quote: activeQuote,
             reason,
             detail: textarea.value.trim(),
@@ -372,36 +351,43 @@ document.addEventListener("DOMContentLoaded", () => {
         closePop();
     });
 
-    const flaggable: HTMLElement[] = [];
+    /** Kept out of the DOM: marking every line forced a style recalc and relayout on load. */
+    const lineIds = new WeakMap<HTMLElement, string>();
+
+    function idOf(el: HTMLElement): string {
+        let id = lineIds.get(el);
+        if (id === undefined) {
+            id = lineId(el);
+            lineIds.set(el, id);
+        }
+        return id;
+    }
+
+    /** Hydration would undo changes to prerendered solver lines, so they count only after it. */
+    const hydrated = new WeakSet<Element>();
+
+    /** Own text, and not in a solver that hasn't hydrated. A pure grouping <li> has no own text. */
+    function isLine(el: HTMLElement): boolean {
+        if (!el.closest(".content-container")) return false;
+        const solver = el.closest("[data-solver]");
+        if (solver && (!hydrated.has(solver) || !el.matches(SOLVER_LINE_SEL))) return false;
+        return lineText(el) !== "";
+    }
 
     /**
-     * Held rather than consumed: solver lines may be decorated after the fetch
-     * resolves, and either order must end with the same notes.
+     * Held rather than consumed: solver lines may only become lines after the
+     * fetch resolves, and either order must end with the same notes.
      */
     let buggyHashes: Set<string> | null = null;
 
-    function decorate(el: HTMLElement): void {
-        // A pure grouping <li> has no own text and is skipped.
-        if (!lineText(el)) return;
-        if (el.classList.contains("gfb-flaggable")) return;
-        el.classList.add("gfb-flaggable");
-        el.dataset.lineId = lineId(el);
-        flaggable.push(el);
-        maybeInjectBuggyNote(el);
-    }
-
-    function maybeInjectBuggyNote(el: HTMLElement): void {
-        if (!buggyHashes || !buggyHashes.has(el.dataset.lineId ?? "")) return;
-        if (el.previousElementSibling?.classList.contains("gfb-buggy-note")) return;
-        if (el.firstElementChild?.classList.contains("gfb-buggy-note")) return;
-        injectBuggyNote(el);
-    }
-
-    // Hydration would undo changes to prerendered solver lines, so they wait for
-    // solver:hydrated.
-    for (const el of lines) {
-        if (el.closest("[data-solver]")) continue;
-        decorate(el);
+    function addBuggyNotes(candidates: Iterable<HTMLElement>): void {
+        if (!buggyHashes) return;
+        for (const el of candidates) {
+            if (!isLine(el) || !buggyHashes.has(idOf(el))) continue;
+            if (el.previousElementSibling?.classList.contains("gfb-buggy-note")) continue;
+            if (el.firstElementChild?.classList.contains("gfb-buggy-note")) continue;
+            injectBuggyNote(el);
+        }
     }
 
     const banner = document.createElement("div");
@@ -433,6 +419,8 @@ document.addEventListener("DOMContentLoaded", () => {
         const line = lineAt(t);
         if (!line) return;
         stopPicking();
+        // Hashed before marking, from the same text every other reader's copy has.
+        idOf(line);
         pickedMarks = markOwnText(line);
         openPop(line);
 
@@ -443,15 +431,14 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     }
 
-    /** Inside a table the tapped cell is the line. Cells get an id only when picked. */
+    /** The nearest line around a tap. Inside a table the tapped cell is the line. */
     function lineAt(tapped: Element): HTMLElement | null {
-        const line = tapped.closest<HTMLElement>(".gfb-flaggable");
+        let line = tapped.closest<HTMLElement>(LINE_SEL);
+        while (line && !isLine(line)) line = line.parentElement?.closest<HTMLElement>(LINE_SEL) ?? null;
         const table = tapped.closest("table, .table-scroll");
         if (!table || (line && !line.contains(table))) return line;
-        const cell = tapped.closest("td");
-        if (!cell || !lineText(cell)) return null;
-        cell.dataset.lineId = lineId(cell);
-        return cell;
+        const cell = tapped.closest<HTMLElement>("td");
+        return cell && lineText(cell) ? cell : null;
     }
 
     /** Wraps own text rather than the box, which would also cover nested sublists and tables. */
@@ -493,6 +480,16 @@ document.addEventListener("DOMContentLoaded", () => {
         pickedMarks = [];
     }
 
+    /** Stops at the threshold, so a long guide costs a handful of checks. */
+    function hasEnoughTextLines(): boolean {
+        let found = 0;
+        for (const el of lines) {
+            if (el.closest("[data-solver]") || !lineText(el)) continue;
+            if (++found >= MIN_LINES_FOR_LAUNCHER) return true;
+        }
+        return false;
+    }
+
     function setUpFlagMode(): void {
         let launcher: HTMLButtonElement | null = null;
 
@@ -505,8 +502,7 @@ document.addEventListener("DOMContentLoaded", () => {
         };
 
         // Solver pages already have the solver's own report button.
-        const textLines = flaggable.filter((el) => !el.closest("[data-solver]"));
-        if (textLines.length < MIN_LINES_FOR_LAUNCHER) return;
+        if (!hasEnoughTextLines()) return;
 
         launcher = document.createElement("button");
         launcher.type = "button";
@@ -534,10 +530,8 @@ document.addEventListener("DOMContentLoaded", () => {
     document.addEventListener("solver:hydrated", (e) => {
         const root = (e as CustomEvent<{ element?: HTMLElement }>).detail?.element;
         if (!root) return;
-        // Some solver roots are a .content-container, others sit inside one.
-        root.querySelectorAll<HTMLElement>("p, li:not(.dummy-li)").forEach((el) => {
-            if (el.closest(".content-container")) decorate(el);
-        });
+        hydrated.add(root);
+        addBuggyNotes(root.querySelectorAll<HTMLElement>(SOLVER_LINE_SEL));
         addSolverReportButton(root);
     });
 
@@ -581,7 +575,8 @@ document.addEventListener("DOMContentLoaded", () => {
             );
             if (buggy.size === 0) return;
             buggyHashes = buggy;
-            for (const el of flaggable) maybeInjectBuggyNote(el);
+            // Queried again: a solver without an SSR build renders its lines late.
+            addBuggyNotes(document.querySelectorAll<HTMLElement>(ALL_LINES));
         })
         .catch((err) => {
             log("warn", "[line-flagger] buggy-note check skipped:", err);
@@ -632,100 +627,21 @@ document.addEventListener("DOMContentLoaded", () => {
         return fnv1a(lineText(el).toLowerCase());
     }
 
-    /** Drops the ⚑ that the injected report button carries. */
-    function norm(s: string | null | undefined): string {
-        return (s ?? "").replace(/⚑/g, "").replace(/\s+/g, " ").trim();
-    }
-
-    function asLabel(s: string | null | undefined): string {
-        return norm(s).replace(/[:：]\s*$/, "");
-    }
-    function clampVal(s: string): string {
-        return s.length > SNAP_MAX_VALUE ? s.slice(0, SNAP_MAX_VALUE - 1) + "…" : s;
-    }
-
-    function elementLabel(el: HTMLElement): string {
-        return (
-            asLabel(el.getAttribute("aria-label")) ||
-            asLabel(el.getAttribute("title")) ||
-            asLabel(el.textContent) ||
-            el.id ||
-            el.tagName.toLowerCase()
-        );
-    }
-
     /**
-     * `.labels` rather than a `label[for="…"]` query: covers wrapping labels too, and
-     * avoids CSS.escape, which may not exist and would throw mid-harvest.
-     */
-    function controlLabel(el: HTMLElement): string {
-        const labels = (el as HTMLInputElement).labels;
-        if (labels && labels.length) {
-            const t = asLabel(labels[0].textContent);
-            if (t) return t;
-        }
-        const aria = asLabel(el.getAttribute("aria-label"));
-        if (aria) return aria;
-
-        const row = el.closest(".solver-form-row, .solver-controls");
-        const rowLabel = asLabel(row?.querySelector("label")?.textContent);
-        if (rowLabel) return rowLabel;
-
-        return (
-            asLabel(el.getAttribute("placeholder")) ||
-            el.getAttribute("name") ||
-            el.id ||
-            "field"
-        );
-    }
-
-    function controlValue(el: HTMLElement): string {
-        if (el instanceof HTMLSelectElement) {
-            const picked = Array.from(el.selectedOptions).map((o) => norm(o.textContent) || o.value);
-            return picked.length ? picked.join(", ") : "(none)";
-        }
-        if (el instanceof HTMLInputElement && (el.type === "checkbox" || el.type === "radio")) {
-            return el.checked ? "checked" : "unchecked";
-        }
-        const v = (el as HTMLInputElement | HTMLTextAreaElement).value;
-        return norm(v) === "" ? "(blank)" : norm(v);
-    }
-
-    function groupValue(g: HTMLElement): string {
-        const on = Array.from(g.querySelectorAll<HTMLElement>(CELL_ON_SEL));
-        if (on.length === 0) return "(none)";
-        return on.map(elementLabel).join(" + ");
-    }
-
-    /** Slot aria-labels look like "Slot 1: WOLF, click to clear"; the instruction half is stripped. */
-    function slotListValue(list: HTMLElement): string {
-        const slots = Array.from(
-            list.querySelectorAll<HTMLElement>('.solver-slot, [role="listitem"]'),
-        );
-        if (slots.length === 0) return "(empty)";
-        return slots
-            .map((s) => elementLabel(s).replace(/,\s*(click|tap)\b.*$/i, ""))
-            .join(" | ");
-    }
-
-    /** Marked cells only: a board's full state generally isn't in the DOM. */
-    function gridValue(g: HTMLElement): string {
-        const on = Array.from(g.querySelectorAll<HTMLElement>(CELL_ON_SEL));
-        if (on.length === 0) return "(no cells marked)";
-        const shown = on.slice(0, 24).map(elementLabel);
-        if (on.length > shown.length) shown.push(`…+${on.length - shown.length} more`);
-        return shown.join(", ");
-    }
-
-    /**
-     * The solver's own report wins: only it knows what was entered rather than
-     * rendered, and it's the only source for grid and canvas solvers.
+     * Every solver registers a report (useSolverReport): only it knows what was
+     * entered rather than rendered. A missing or failing one still sends the
+     * report, with no inputs.
      */
     function captureSolver(root: HTMLElement, solver: string): SolverSnapshot {
-        const reported = window.SolverReport?.read(root) ?? null;
+        let reported: ReturnType<NonNullable<Window["SolverReport"]>["read"]> = null;
+        try {
+            reported = window.SolverReport?.read(root) ?? null;
+        } catch (err) {
+            log("warn", "[line-flagger] solver capture failed:", err);
+        }
         const snap: SolverSnapshot = reported
             ? { v: 2, solver: reported.name || solver, state: reported.inputs }
-            : { v: 2, solver, state: scrapeSolverInputs(root), scraped: true };
+            : { v: 2, solver, state: {} };
 
         const build = document
             .querySelector<HTMLMetaElement>('meta[name="build"]')
@@ -735,60 +651,6 @@ document.addEventListener("DOMContentLoaded", () => {
         snap.vp = `${window.innerWidth}x${window.innerHeight}`;
 
         return snap;
-    }
-
-    /** Inputs only, no output or error text: those are derived from the inputs. */
-    function scrapeSolverInputs(root: HTMLElement): Record<string, string> {
-        const container = root.querySelector<HTMLElement>(".solver-container") ?? root;
-        const state: Record<string, string> = {};
-        let keyCount = 0;
-
-        const put = (rawKey: string, rawValue: string): void => {
-            if (keyCount >= SNAP_MAX_KEYS) return;
-            const value = clampVal(norm(rawValue));
-            if (!value) return;
-            let key = norm(rawKey).slice(0, SNAP_MAX_KEY) || "field";
-            if (key in state) {
-                let n = 2;
-                while (`${key} (${n})` in state) n++;
-                key = `${key} (${n})`;
-            }
-            state[key] = value;
-            keyCount++;
-        };
-
-        const consumed: Element[] = [];
-        const toggles: string[] = [];
-
-        for (const el of Array.from(container.querySelectorAll<HTMLElement>(HARVEST_SEL))) {
-            if (el.closest(".gfb-solver-bar")) continue;
-            if (consumed.some((c) => c.contains(el))) continue;
-
-            if (el.matches('[role="radiogroup"]')) {
-                put(asLabel(el.getAttribute("aria-label")) || "Choice", groupValue(el));
-                consumed.push(el);
-            } else if (el.matches(".solver-slot-list")) {
-                put(asLabel(el.getAttribute("aria-label")) || "Slots", slotListValue(el));
-                consumed.push(el);
-            } else if (el.matches(".solver-grid, .queens-board")) {
-                put(asLabel(el.getAttribute("aria-label")) || "Grid", gridValue(el));
-                consumed.push(el);
-            } else if (el instanceof HTMLInputElement || el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement) {
-                if (el instanceof HTMLInputElement && /^(hidden|button|submit|reset|image|file)$/.test(el.type)) continue;
-                put(controlLabel(el), controlValue(el));
-            } else {
-                // Loose pressed buttons share one entry; one key each would collide on label.
-                const label = elementLabel(el);
-                if (label && !toggles.includes(label)) toggles.push(label);
-            }
-        }
-        if (toggles.length) put("Active buttons", toggles.join(", "));
-
-        if (container.querySelector("canvas")) {
-            put("(canvas)", "this solver draws to a canvas, so its board was not captured");
-        }
-
-        return state;
     }
 
     /** Nested arrays keep brackets so coordinate lists read as "[0, 0], [1, 3]". */
