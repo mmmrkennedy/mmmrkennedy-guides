@@ -5,8 +5,11 @@ const ALPHABET: string[] = "abcdefghijklmnopqrstuvwxyz".split("");
 
 const VALID_WORDS: string[] = [
     "aldehydes",
+    "alkenes",
     "allomer",
+    "azides",
     "benzene",
+    "bromination",
     "chlorination",
     "ethers",
     "ethyl",
@@ -50,18 +53,20 @@ function isValidCombination(second: number, third: number, fourth: number) {
     return !((second === 0 && (third !== 0 || fourth !== 0)) || (third === 0 && fourth !== 0));
 }
 
-function calculateSequenceModulo(
+function calculateSequenceLetter(
     first: number,
     second: number,
     third: number,
     fourth: number,
     letterValues: number[],
+    multipliers: number[],
 ): number {
     const valueOne = letterValues[first];
-    const valueTwo = 3 * second + letterValues[second];
-    const valueThree = 3 * third * 2 + letterValues[third];
-    const valueFour = 3 * fourth * 3 + letterValues[fourth];
-    return (valueOne + valueTwo + valueThree + valueFour) % 26;
+    const valueTwo = 3 * multipliers[second] + letterValues[second];
+    const valueThree = 3 * multipliers[third] * 2 + letterValues[third];
+    const valueFour = 3 * multipliers[fourth] * 3 + letterValues[fourth];
+    // The game wraps into 1-26, so a total divisible by 26 is "z", not 0.
+    return ((valueOne + valueTwo + valueThree + valueFour - 1) % 26) + 1;
 }
 
 function generateSequenceId(first: number, second: number, third: number, fourth: number): number {
@@ -91,17 +96,21 @@ function solveCipher(targetWord: string, swingsetLettersArr: string[]): SolveRes
     }
 
     try {
-        const letterValues = [0].concat(swingsetLettersArr.join("").toLowerCase().split("").map(letterToNumber));
+        const letters = swingsetLettersArr.map((s) => s.toLowerCase());
+        const letterValues = [0].concat(letters.map(letterToNumber));
+        // The game checks symbols against slots 1-4 in order, so a repeated
+        // symbol always takes the multiplier of the first slot it appears in.
+        const multipliers = [0].concat(letters.map((s) => letters.indexOf(s) + 1));
         const targetWordValues = wordToNumbers(targetWord.toLowerCase());
 
         const shortestSequences = Array(targetWordValues.length).fill(Infinity);
 
         for (const [first, second, third, fourth] of generateCombinations()) {
-            const sequenceModulo = calculateSequenceModulo(first, second, third, fourth, letterValues);
+            const sequenceLetter = calculateSequenceLetter(first, second, third, fourth, letterValues, multipliers);
             const sequenceId = generateSequenceId(first, second, third, fourth);
 
             for (let index = 0; index < targetWordValues.length; index++) {
-                if (sequenceModulo === targetWordValues[index] && sequenceId < shortestSequences[index]) {
+                if (sequenceLetter === targetWordValues[index] && sequenceId < shortestSequences[index]) {
                     shortestSequences[index] = sequenceId;
                 }
             }

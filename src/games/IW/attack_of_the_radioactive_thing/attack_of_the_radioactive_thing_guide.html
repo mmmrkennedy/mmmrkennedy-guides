@@ -1208,9 +1208,10 @@ description: Complete Attack of the Radioactive Thing (AOTRT) guide for Infinite
                                         <li>
                                             <code>value = letterValue1 + (3 x position2 + letterValue2) + (3 x position3 x 2 + letterValue3) + (3 x position4 x 3 + letterValue4)</code>
                                         </li>
+                                        <li>If the same letter is on more than one swingset slot, its position is always the first of those slots.</li>
                                     </ul>
                                 </li>
-                                <li>Reduce the result modulo 26 to get a value between 0 and 25.</li>
+                                <li>Reduce the result modulo 26 to get a value between 1 and 26. A result of 0 counts as 26 ('z').</li>
                                 <li>
                                     Example: For combination [1, 2, 3, 0]:
                                     <ul>
