@@ -298,7 +298,7 @@ export default function ChemicalStepSolver({ title }: { title?: string }) {
         <div className="solver-container solver-container--chemical-step">
             {title && <h2 className="solver-title">{title}</h2>}
             <p className="solver-instructions">
-                Fill in each step as you're asked for it. If it was valid, the next step will appear. If it was wrong, you'll be show what is wrong and why.
+                Fill in each step as you're asked for it. If it was valid, the next step will appear. If it was wrong, you'll be shown what is wrong and why.
             </p>
 
             <p className="solver-step-label">Step 1 - Motel Office and Elvira's TV</p>

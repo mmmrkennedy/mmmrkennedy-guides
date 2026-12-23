@@ -10,7 +10,8 @@ const distDir = path.join(__dirname, "..", "dist");
 const OPTIONS = {
     collapseWhitespace: true,
     removeComments: true,
-    removeRedundantAttributes: true,
+    // Would strip type="text" from inputs, which input[type="text"] rules match on.
+    removeRedundantAttributes: false,
     removeEmptyAttributes: true,
     minifyCSS: true,
     minifyJS: true,

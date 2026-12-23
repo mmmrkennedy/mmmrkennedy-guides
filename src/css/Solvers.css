@@ -53,6 +53,11 @@
     }
 }
 
+/* Buttons default to Arial. */
+.solver-container button {
+    font-family: inherit;
+}
+
 .solver-container.is-centered {
     align-items: center;
     text-align: center;
@@ -121,11 +126,6 @@
 
 .solver-only-page .solver-output strong {
     color: var(--solver-accent);
-}
-
-/* An empty output (Simon Says before the first tap) looks like a text field. */
-.solver-only-page .solver-output:empty {
-    display: none;
 }
 
 .solver-only-page .content-container > .solver-title {
@@ -506,6 +506,31 @@
     }
 }
 
+@media (width < 48.0625em) { /* --bp-md */
+    /* components.css gives every field a margin; the row's gap covers it here. */
+    .solver-form-row input,
+    .solver-form-row select {
+        margin: 0;
+    }
+
+    /* A round or a code is a few digits, so it fits beside its label. */
+    .solver-form-row:has(> input[inputmode="numeric"]) {
+        flex-direction: row;
+        align-items: center;
+        gap: var(--space-md);
+    }
+
+    .solver-form-row:has(> input[inputmode="numeric"]) label {
+        flex: 1;
+    }
+
+    .solver-form-row > input[inputmode="numeric"] {
+        flex: 0 0 5rem;
+        width: 5rem;
+        min-width: 0;
+    }
+}
+
 /* Scrolls by default for boards wider than a phone (8-queens). */
 .solver-grid-wrapper {
     display: flex;
@@ -567,6 +592,7 @@
 .solver-symbol-select {
     display: flex;
     flex-wrap: wrap;
+    justify-content: center;
     gap: var(--space-xs);
 }
 
@@ -629,7 +655,7 @@
 
     display: grid;
     grid-template-columns: repeat(auto-fit, var(--letter-cell-size));
-    gap: var(--space-md);
+    gap: var(--space-sm) var(--space-md);
     justify-content: center;
     width: 100%;
     max-width: calc(var(--letter-cell-size) * 4 + var(--space-md) * 3);
@@ -717,10 +743,10 @@
     height: 2rem;
     padding: 0;
     background: var(--swatch-color, var(--color-bg-tertiary));
-    border: 2px solid var(--color-border-medium);
+    border: 2px solid var(--color-text-muted);
     border-radius: 4px;
     cursor: pointer;
-    opacity: 0.35;
+    opacity: 0.5;
     transition: opacity 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
     -webkit-tap-highlight-color: transparent;
 }
@@ -748,26 +774,42 @@
 
 .solver-slot-row {
     display: flex;
-    flex-direction: column;
-    gap: var(--space-xs);
+    align-items: center;
+    gap: var(--space-md);
 }
 
 .solver-slot-row__label {
+    flex: 0 0 auto;
+    min-width: 4.5rem;
     color: var(--color-text-secondary);
     font-size: var(--font-size-sm);
     font-weight: 500;
 }
 
-@media (width >= 30em) {
+/* Swatches share the width left beside the label, so all six stay on one line. */
+@media (width < 30em) {
+    .solver-stack {
+        width: 100%;
+    }
+
     .solver-slot-row {
-        flex-direction: row;
-        align-items: center;
-        gap: var(--space-md);
+        gap: var(--space-sm);
     }
 
     .solver-slot-row__label {
-        flex: 0 0 auto;
-        min-width: 4.5rem;
+        min-width: 0;
+    }
+
+    .solver-swatch-row {
+        flex: 1;
+        min-width: 0;
+        flex-wrap: nowrap;
+    }
+
+    .solver-color-swatch {
+        flex: 1;
+        min-width: 0;
+        height: 2.25rem;
     }
 }
 
@@ -825,6 +867,11 @@
     overflow-wrap: anywhere;
 }
 
+/* An empty output (Simon Says before the first tap) looks like a text field. */
+.solver-output:empty {
+    display: none;
+}
+
 .solver-output > * + * {
     margin-top: var(--space-sm);
 }
@@ -843,6 +890,7 @@
 }
 
 .solver-formula-list li {
+    margin: 0;
     display: flex;
     flex-direction: column;
     gap: 2px;
@@ -884,6 +932,7 @@
 }
 
 .solver-word-list li {
+    margin: 0;
     padding: var(--space-xs) var(--space-sm);
     background: var(--color-bg-tertiary);
     border-radius: 4px;
@@ -962,6 +1011,7 @@
 }
 
 .solver-result-list li {
+    margin: 0;
     display: flex;
     align-items: baseline;
     flex-wrap: wrap;
@@ -1148,13 +1198,15 @@
     box-shadow: 0 2px 0 var(--mahjong-tile-edge), 0 3px 5px rgb(0 0 0 / 45%);
 }
 
+/* Five tiles on one row; they shrink before the last one can wrap. */
 .solver-container--mahjong .solver-symbol-select {
-    justify-content: center;
+    flex-wrap: nowrap;
     gap: var(--space-sm);
 }
 
 .solver-container--mahjong .solver-symbol-select button {
     position: relative;
+    min-width: 0;
     padding: var(--space-xs);
 }
 
@@ -1279,6 +1331,18 @@
 
 .solver-container--statue {
     --statue-button-size: clamp(2.75rem, 12vw, 3.5rem);
+}
+
+/* Keeps Wall 4 from dropping to a line of its own. */
+@media (width < 30em) {
+    .solver-container--statue .solver-controls.is-centered {
+        flex-wrap: nowrap;
+    }
+
+    .solver-container--statue .solver-controls.is-centered .btn--solver {
+        flex: 1;
+        padding-inline: 0;
+    }
 }
 
 .statue-row {
@@ -1613,7 +1677,9 @@
     cursor: not-allowed;
 }
 
+/* The site font draws the long dash as a stubby block. */
 .morse-pad__glyph {
+    font-family: Arial, sans-serif;
     font-size: 1.75rem;
     line-height: 1;
 }
@@ -1838,10 +1904,18 @@
 }
 
 .simon-pad-slot {
+    width: clamp(4rem, 19vw, 6rem);
     display: flex;
     flex-direction: column;
     align-items: center;
     gap: var(--space-xs);
+}
+
+/* Fits four to a row, down to the width the arrange arrows need. */
+@media (width < 48.0625em) { /* --bp-md */
+    .simon-pad-slot {
+        width: max(3.75rem, min(19vw, (100% - 3 * var(--space-sm)) / 4));
+    }
 }
 
 .simon-pad-move {
@@ -1881,7 +1955,7 @@
 
 .simon-pad {
     position: relative;
-    width: clamp(4rem, 19vw, 6rem);
+    width: 100%;
     aspect-ratio: 1;
     padding: 0;
     background: var(--pad-color, var(--color-bg-tertiary));
@@ -1935,6 +2009,7 @@
 }
 
 .simon-slot {
+    margin: 0;
     display: flex;
     flex-direction: column;
     align-items: center;

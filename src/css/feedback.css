@@ -18,6 +18,9 @@
     display: flex;
     justify-content: flex-end;
 
+    /* Stays last when a solver swaps its content for the next step (morse). */
+    order: 1;
+
     /* .solver-container's flex gap already spaces it. */
     margin: 0;
 }
