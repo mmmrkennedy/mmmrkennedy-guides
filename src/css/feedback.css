@@ -254,11 +254,16 @@
 }
 
 .gfb-launcher {
+    --btt-height: 48px;
+
     position: fixed;
 
-    /* Directly above Back to Top: 48px tall, with --space-md below it. */
+    /* Directly above Back to Top, which has --space-md below it. */
     right: var(--space-md);
-    bottom: calc(var(--space-md) + 48px + var(--space-sm) + env(safe-area-inset-bottom, 0px));
+    bottom: calc(var(--space-md) + var(--btt-height) + var(--space-sm) + env(safe-area-inset-bottom, 0px));
+
+    /* Drops into Back to Top's spot while that button is hidden. */
+    transform: translateY(calc(var(--btt-height) + var(--space-sm)));
     z-index: 100;
     display: grid;
     place-items: center;
@@ -278,10 +283,22 @@
  * (responsive.css). Line up with it and match its height. */
 @media (width >= 48.0625em) { /* --bp-md */
     .gfb-launcher {
+        --btt-height: 39px;
+
         right: 1.25rem;
-        bottom: calc(1.25rem + 39px + var(--space-sm));
+        bottom: calc(1.25rem + var(--btt-height) + var(--space-sm));
         width: 39px;
         height: 39px;
+    }
+}
+
+.top-buttons-background-box:has(.btn--fixed.bottom-right.is-visible) ~ .gfb-launcher {
+    transform: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .gfb-launcher {
+        transition: transform 0.2s ease;
     }
 }
 
